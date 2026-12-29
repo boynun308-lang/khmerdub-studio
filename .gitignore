@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Node / Frontend build artifacts (rebuilt in Docker)
+frontend/node_modules/
+frontend/dist/
+
+# Runtime workspace & local tools/keys
+backend/workspace/
+tools/
+tools tran1/
