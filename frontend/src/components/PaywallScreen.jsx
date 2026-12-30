@@ -53,10 +53,10 @@ export default function PaywallScreen({ onUnlocked, onOpenAdmin }) {
   };
 
   const plans = payment?.plans || [
-    { id: "7D", name_km: "សាកល្បង VIP (7 ថ្ងៃ)", price: "$2.99", popular: false },
-    { id: "30D", name_km: "ប្រចាំខែ PRO (30 ថ្ងៃ)", price: "$7.99", popular: true },
+    { id: "7D", name_km: "សាកល្បង VIP (7 ថ្ងៃ)", price: "$3.99", popular: false },
+    { id: "30D", name_km: "ប្រចាំខែ PRO (30 ថ្ងៃ)", price: "$9.99", popular: true },
     { id: "365D", name_km: "ប្រចាំឆ្នាំ VIP (1 ឆ្នាំ)", price: "$49.00", popular: false },
-    { id: "LIFE", name_km: "មួយជីវិត (Lifetime)", price: "$99.00", popular: false },
+    { id: "LIFE", name_km: "មួយជីវិត (Lifetime)", price: "$75.00", popular: false },
   ];
 
   const activePlan = plans.find((p) => p.id === selectedPlan) || plans[1];

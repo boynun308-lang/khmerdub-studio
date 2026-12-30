@@ -30,10 +30,10 @@ DEFAULT_PAYMENT_CONFIG: Dict[str, Any] = {
     "aba_number": os.environ.get("PAYMENT_ABA_NUMBER", ""),
     "note_km": "ស្កេន ABA KHQR ឬផ្ទេរប្រាក់ រួចផ្ញើវិក្កយបត្រមក Telegram ដើម្បីទទួលបានកូដ VIP ភ្លាមៗ!",
     "plans": [
-        {"id": "7D", "name_km": "សាកល្បង VIP (7 ថ្ងៃ)", "name_en": "7-Day Pass", "days": 7, "price": "$2.99", "popular": False},
-        {"id": "30D", "name_km": "ប្រចាំខែ PRO (30 ថ្ងៃ)", "name_en": "Monthly Pro", "days": 30, "price": "$7.99", "popular": True},
+        {"id": "7D", "name_km": "សាកល្បង VIP (7 ថ្ងៃ)", "name_en": "7-Day Pass", "days": 7, "price": "$3.99", "popular": False},
+        {"id": "30D", "name_km": "ប្រចាំខែ PRO (30 ថ្ងៃ)", "name_en": "Monthly Pro", "days": 30, "price": "$9.99", "popular": True},
         {"id": "365D", "name_km": "ប្រចាំឆ្នាំ VIP (1 ឆ្នាំ)", "name_en": "Yearly VIP", "days": 365, "price": "$49.00", "popular": False},
-        {"id": "LIFE", "name_km": "មួយជីវិត (Lifetime)", "name_en": "Lifetime VIP", "days": 36500, "price": "$99.00", "popular": False},
+        {"id": "LIFE", "name_km": "មួយជីវិត (Lifetime)", "name_en": "Lifetime VIP", "days": 36500, "price": "$75.00", "popular": False},
     ],
 }
 
