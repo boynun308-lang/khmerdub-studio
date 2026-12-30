@@ -1,0 +1,20 @@
+{
+  "appId": "com.khmerdub.studio",
+  "appName": "KhmerDub Studio",
+  "webDir": "../frontend/dist",
+  "server": {
+    "url": "https://khmerdub-studio.onrender.com",
+    "cleartext": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#060911",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#060911"
+    }
+  }
+}

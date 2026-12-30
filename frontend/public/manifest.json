@@ -1,0 +1,25 @@
+{
+  "name": "KhmerDub Studio — បកប្រែ និងបញ្ចូលសំឡេងខ្មែរ AI",
+  "short_name": "KhmerDub AI",
+  "description": "កម្មវិធីបកប្រែវីដេអូចិន → ខ្មែរ AI និងបញ្ចូលសំឡេងខ្មែរ Neural",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#060911",
+  "theme_color": "#060911",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
