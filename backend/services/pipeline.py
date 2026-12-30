@@ -642,6 +642,7 @@ async def _run_dub_and_render_steps(
         subtitle_style,
         has_orig_audio,
         final_mp4,
+        state.config.video_editor,
     )
 
     final_state = load_project(project_id)
@@ -683,6 +684,8 @@ async def _execute_rerender(project_id: str, req: RenderRequest) -> None:
         _save_recap_script_file(pdir, state.recap_summary)
     state.config.dubbing = req.dubbing
     state.config.subtitle_style = req.subtitle_style
+    if req.video_editor is not None:
+        state.config.video_editor = req.video_editor
     state.status = "processing"
     state.stage = "dubbing"
     state.progress = 8

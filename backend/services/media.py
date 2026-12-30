@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from config import KHMER_FONTS
-from models import Cue, DubbingConfig, SubtitleStyle
+from models import Cue, DubbingConfig, SubtitleStyle, VideoEditorConfig
 
 
 def _run_ffmpeg(cmd: list[str], cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
@@ -309,6 +309,52 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     }
 
 
+def _find_khmer_font_file() -> Optional[str]:
+    candidates = [
+        "/usr/share/fonts/truetype/khmeros/KhmerOSbattambang.ttf",
+        "/usr/share/fonts/truetype/khmeros/KhmerOS.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf",
+        "C:/Windows/Fonts/KhmerUI.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+    ]
+    for p in candidates:
+        if Path(p).exists():
+            return p.replace("\\", "/").replace(":", "\\:")
+    return None
+
+
+def _escape_drawtext(text: str) -> str:
+    return (
+        text.replace("\\", "\\\\")
+        .replace(":", "\\:")
+        .replace("'", "\\'")
+        .replace("%", "\\%")
+        .replace("\n", " ")
+        .strip()
+    )
+
+
+def _has_video_edits(ve: Optional[VideoEditorConfig], project_dir: Path) -> bool:
+    if not ve:
+        return False
+    if (
+        ve.preset != "original"
+        or ve.brightness != 0
+        or ve.contrast != 100
+        or ve.saturation != 100
+        or ve.sharpen > 0.01
+        or ve.denoise > 0
+        or ve.scale > 1.005
+        or ve.flip_h
+        or (ve.crop_enabled and (ve.crop_top or ve.crop_bottom or ve.crop_left or ve.crop_right))
+        or ve.blur_enabled
+        or (ve.logo_enabled and ve.logo_filename and (project_dir / ve.logo_filename).exists())
+        or (ve.ads_enabled and bool(ve.ads_text.strip()))
+    ):
+        return True
+    return False
+
+
 def render_final_video(
     original_video: Path,
     project_dir: Path,
@@ -318,36 +364,180 @@ def render_final_video(
     subtitle_style: SubtitleStyle,
     has_original_audio: bool,
     output_path: Path,
+    video_editor: Optional[VideoEditorConfig] = None,
 ) -> Path:
-    """Render final MP4 with optional ASS Khmer hardsubs and optional Khmer dubbing audio mix."""
+    """Render final MP4 with optional Video Editor filters, ASS Khmer hardsubs, and Khmer dubbing audio mix."""
+    ve = video_editor or VideoEditorConfig()
     use_hardsub = bool(subtitle_style.burn_in and ass_path and ass_path.exists())
     use_dub = bool(dubbing.enabled and dub_audio_path and dub_audio_path.exists())
+    use_logo = bool(ve.logo_enabled and ve.logo_filename and (project_dir / ve.logo_filename).exists())
+    use_edits = _has_video_edits(ve, project_dir)
+    need_reencode_video = use_hardsub or use_edits
 
-    # Run inside project_dir with relative ASS filename so FFmpeg Windows path escaping never fails
+    # Run inside project_dir with relative filenames so FFmpeg path escaping never fails
     cmd = ["ffmpeg", "-y", "-i", original_video.name]
+    next_idx = 1
+    dub_idx: Optional[int] = None
+    logo_idx: Optional[int] = None
+
     if use_dub and dub_audio_path:
         cmd.extend(["-i", dub_audio_path.name])
+        dub_idx = next_idx
+        next_idx += 1
+
+    if use_logo and ve.logo_filename:
+        cmd.extend(["-i", ve.logo_filename])
+        logo_idx = next_idx
+        next_idx += 1
 
     filter_parts: list[str] = []
-    video_map = "0:v:0"
+    v_cur = "0:v:0"
+    v_step = 0
+
+    def _next_v() -> str:
+        nonlocal v_step
+        v_step += 1
+        return f"[v{v_step}]"
+
+    # 1. Color, Denoise, Sharpen, Flip, Crop, Scale
+    simple_vf: list[str] = []
+    if ve.brightness != 0 or ve.contrast != 100 or ve.saturation != 100:
+        b_val = max(-0.5, min(0.5, ve.brightness / 100.0))
+        c_val = max(0.5, min(1.5, ve.contrast / 100.0))
+        s_val = max(0.0, min(2.0, ve.saturation / 100.0))
+        simple_vf.append(f"eq=brightness={b_val:.2f}:contrast={c_val:.2f}:saturation={s_val:.2f}")
+
+    if ve.preset == "warm":
+        simple_vf.append("colorbalance=rs=0.06:gs=0.02:bs=-0.06")
+    elif ve.preset == "cool":
+        simple_vf.append("colorbalance=rs=-0.05:gs=0.01:bs=0.07")
+    elif ve.preset == "cinema":
+        simple_vf.append("colorbalance=rs=0.03:bs=-0.03:rm=-0.02:bm=0.03")
+
+    if ve.denoise > 0:
+        d = ve.denoise * 0.9
+        simple_vf.append(f"hqdn3d={d:.1f}:{d*0.75:.1f}:{d*1.2:.1f}:{d*0.9:.1f}")
+
+    if ve.sharpen > 0.01:
+        simple_vf.append(f"unsharp=5:5:{ve.sharpen:.2f}:5:5:0.0")
+
+    if ve.flip_h:
+        simple_vf.append("hflip")
+
+    if ve.crop_enabled and (ve.crop_top or ve.crop_bottom or ve.crop_left or ve.crop_right):
+        l_frac = ve.crop_left / 100.0
+        r_frac = ve.crop_right / 100.0
+        t_frac = ve.crop_top / 100.0
+        b_frac = ve.crop_bottom / 100.0
+        w_frac = max(0.2, 1.0 - l_frac - r_frac)
+        h_frac = max(0.2, 1.0 - t_frac - b_frac)
+        simple_vf.append(
+            f"crop=iw*{w_frac:.3f}:ih*{h_frac:.3f}:iw*{l_frac:.3f}:ih*{t_frac:.3f},"
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        )
+
+    if ve.scale > 1.005:
+        sc = max(1.0, min(1.5, ve.scale))
+        simple_vf.append(
+            f"scale=trunc(iw*{sc:.3f}/2)*2:trunc(ih*{sc:.3f}/2)*2,"
+            f"crop=trunc(iw/{sc:.3f}/2)*2:trunc(ih/{sc:.3f}/2)*2"
+        )
+
+    if simple_vf:
+        v_out = _next_v()
+        filter_parts.append(f"[{v_cur}]{','.join(simple_vf)}{v_out}")
+        v_cur = v_out.strip("[]")
+
+    # 2. Blur / Mask box (cover original Chinese subtitles)
+    if ve.blur_enabled:
+        bx = ve.blur_x / 100.0
+        by = ve.blur_y / 100.0
+        bw = max(0.05, min(1.0 - bx, ve.blur_w / 100.0))
+        bh = max(0.04, min(1.0 - by, ve.blur_h / 100.0))
+        if ve.blur_mode == "solid":
+            color_hex = ve.blur_color.strip().lstrip("#") or "000000"
+            v_out = _next_v()
+            filter_parts.append(
+                f"[{v_cur}]drawbox=x=iw*{bx:.3f}:y=ih*{by:.3f}:w=iw*{bw:.3f}:h=ih*{bh:.3f}:color=0x{color_hex}@1.0:t=fill{v_out}"
+            )
+            v_cur = v_out.strip("[]")
+        else:
+            v_base = _next_v()
+            v_crop = _next_v()
+            v_out = _next_v()
+            filter_parts.append(f"[{v_cur}]split=2{v_base}[vblursrc]")
+            filter_parts.append(
+                f"[vblursrc]crop=iw*{bw:.3f}:ih*{bh:.3f}:iw*{bx:.3f}:ih*{by:.3f},boxblur={ve.blur_strength}:1{v_crop}"
+            )
+            filter_parts.append(
+                f"{v_base}{v_crop}overlay=W*{bx:.3f}:H*{by:.3f}{v_out}"
+            )
+            v_cur = v_out.strip("[]")
+
+    # 3. Logo / Watermark overlay
+    if use_logo and logo_idx is not None:
+        v_out = _next_v()
+        pos_map = {
+            "top-left": "20:20",
+            "top-right": "W-w-20:20",
+            "bottom-left": "20:H-h-20",
+            "bottom-right": "W-w-20:H-h-20",
+        }
+        xy = pos_map.get(ve.logo_position, "W-w-20:20")
+        logo_frac = max(0.05, min(0.4, ve.logo_size / 100.0))
+        filter_parts.append(
+            f"[{logo_idx}:v][{v_cur}]scale2ref=w=iw*{logo_frac:.3f}:h=-1[lgscaled][vref]"
+        )
+        filter_parts.append(
+            f"[lgscaled]format=rgba,colorchannelmixer=aa={ve.logo_opacity:.2f}[lgalpha]"
+        )
+        filter_parts.append(f"[vref][lgalpha]overlay={xy}{v_out}")
+        v_cur = v_out.strip("[]")
+
+    # 4. Ads Scrolling Ticker (អក្សររត់)
+    if ve.ads_enabled and ve.ads_text.strip():
+        txt = _escape_drawtext(ve.ads_text)
+        font_file = _find_khmer_font_file()
+        bar_h = int(ve.ads_font_size * 1.7)
+        y_box = "0" if ve.ads_position == "top" else f"ih-{bar_h}"
+        y_txt = str(int(ve.ads_font_size * 0.35)) if ve.ads_position == "top" else f"h-{int(bar_h - ve.ads_font_size * 0.35)}"
+        bg_hex = ve.ads_bg_color.strip().lstrip("#") or "000000"
+        fg_hex = ve.ads_color.strip().lstrip("#") or "FDE047"
+        ads_chain = []
+        if ve.ads_bg_opacity > 0.01:
+            ads_chain.append(
+                f"drawbox=x=0:y={y_box}:w=iw:h={bar_h}:color=0x{bg_hex}@{ve.ads_bg_opacity:.2f}:t=fill"
+            )
+        font_part = f"fontfile='{font_file}':" if font_file else ""
+        ads_chain.append(
+            f"drawtext={font_part}text='{txt}':fontcolor=0x{fg_hex}:fontsize={ve.ads_font_size}:"
+            f"x=w-mod(t*{ve.ads_speed}\\,w+tw):y={y_txt}"
+        )
+        v_out = _next_v()
+        filter_parts.append(f"[{v_cur}]{','.join(ads_chain)}{v_out}")
+        v_cur = v_out.strip("[]")
+
+    # 5. Khmer ASS Hardsub
+    if use_hardsub and ass_path:
+        v_out = _next_v()
+        filter_parts.append(f"[{v_cur}]ass={ass_path.name}{v_out}")
+        v_cur = v_out.strip("[]")
+
+    video_map = f"[{v_cur}]" if v_step > 0 else "0:v:0"
     audio_map: Optional[str] = None
 
-    if use_hardsub and ass_path:
-        filter_parts.append(f"[0:v:0]ass={ass_path.name}[vout]")
-        video_map = "[vout]"
-
-    if use_dub:
+    if use_dub and dub_idx is not None:
         orig_vol = max(0.0, min(1.0, dubbing.original_volume))
         dub_vol = max(0.1, min(2.0, dubbing.dub_volume))
         if has_original_audio and orig_vol > 0.01:
             filter_parts.append(f"[0:a:0]volume={orig_vol:.2f}[aorig]")
-            filter_parts.append(f"[1:a:0]volume={dub_vol:.2f}[adub]")
+            filter_parts.append(f"[{dub_idx}:a:0]volume={dub_vol:.2f}[adub]")
             filter_parts.append(
                 "[aorig][adub]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
             )
             audio_map = "[aout]"
         else:
-            filter_parts.append(f"[1:a:0]volume={dub_vol:.2f}[aout]")
+            filter_parts.append(f"[{dub_idx}:a:0]volume={dub_vol:.2f}[aout]")
             audio_map = "[aout]"
     elif has_original_audio:
         audio_map = "0:a:0"
@@ -359,7 +549,7 @@ def render_final_video(
     if audio_map:
         cmd.extend(["-map", audio_map])
 
-    if use_hardsub:
+    if need_reencode_video:
         cmd.extend(
             [
                 "-c:v",

@@ -12,6 +12,7 @@ import SubtitleEditor from "./components/SubtitleEditor";
 import ExportModal from "./components/ExportModal";
 import PaywallScreen from "./components/PaywallScreen";
 import AdminPanel from "./components/AdminPanel";
+import VideoEditorPanel, { DEFAULT_VIDEO_EDITOR } from "./components/VideoEditorPanel";
 
 const DEFAULT_CONFIG = {
   workflow_mode: "dub",
@@ -63,6 +64,7 @@ const DEFAULT_CONFIG = {
     margin_v: 34,
     bold: false,
   },
+  video_editor: DEFAULT_VIDEO_EDITOR,
 };
 
 export default function App() {
@@ -328,6 +330,7 @@ export default function App() {
       await api.rerenderProject(project.id, {
         dubbing: effectiveDubbing,
         subtitle_style: config.subtitle_style,
+        video_editor: config.video_editor,
         cues,
         gemini_api_key: geminiKey.trim() || null,
       });
@@ -502,12 +505,26 @@ export default function App() {
                 project={project}
                 cues={cues}
                 subtitleStyle={config.subtitle_style}
+                videoEditor={config.video_editor}
                 fonts={options.fonts}
                 currentTime={currentTime}
                 onTimeUpdate={setCurrentTime}
                 seekTarget={seekTarget}
                 previewMode={previewMode}
                 setPreviewMode={setPreviewMode}
+              />
+              <VideoEditorPanel
+                project={project}
+                videoEditor={config.video_editor}
+                onChangeVideoEditor={(nextVe) =>
+                  setConfig((p) => ({ ...p, video_editor: nextVe }))
+                }
+                subtitleStyle={config.subtitle_style}
+                onChangeSubtitleStyle={(nextSub) =>
+                  setConfig((p) => ({ ...p, subtitle_style: nextSub }))
+                }
+                fonts={options.fonts}
+                onToast={showToast}
               />
               <PipelineTracker t={t} project={project} />
               <RecapCard t={t} project={project} />

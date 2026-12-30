@@ -57,6 +57,50 @@ class RecapSummary(BaseModel):
     full_script: str = ""
 
 
+class VideoEditorConfig(BaseModel):
+    # 1. Color & Crop
+    preset: Literal["original", "vivid", "cinema", "warm", "cool"] = "original"
+    brightness: int = Field(default=0, ge=-50, le=50)
+    contrast: int = Field(default=100, ge=50, le=150)
+    saturation: int = Field(default=100, ge=0, le=200)
+    sharpen: float = Field(default=0.0, ge=0.0, le=2.0)
+    denoise: int = Field(default=0, ge=0, le=10)
+    scale: float = Field(default=1.0, ge=1.0, le=1.5)
+    flip_h: bool = False
+    crop_enabled: bool = False
+    crop_top: int = Field(default=0, ge=0, le=25)
+    crop_bottom: int = Field(default=0, ge=0, le=25)
+    crop_left: int = Field(default=0, ge=0, le=25)
+    crop_right: int = Field(default=0, ge=0, le=25)
+
+    # 2. Blur / Mask
+    blur_enabled: bool = False
+    blur_mode: Literal["blur", "solid"] = "blur"
+    blur_color: str = "#000000"
+    blur_strength: int = Field(default=12, ge=2, le=30)
+    blur_x: int = Field(default=5, ge=0, le=95)
+    blur_y: int = Field(default=80, ge=0, le=95)
+    blur_w: int = Field(default=90, ge=5, le=100)
+    blur_h: int = Field(default=14, ge=4, le=50)
+
+    # 3. Logo / Watermark
+    logo_enabled: bool = False
+    logo_filename: Optional[str] = None
+    logo_position: Literal["top-left", "top-right", "bottom-left", "bottom-right"] = "top-right"
+    logo_size: int = Field(default=14, ge=5, le=40)
+    logo_opacity: float = Field(default=0.85, ge=0.1, le=1.0)
+
+    # 4. Ads / Scrolling Ticker
+    ads_enabled: bool = False
+    ads_text: str = ""
+    ads_position: Literal["top", "bottom"] = "top"
+    ads_speed: int = Field(default=90, ge=30, le=250)
+    ads_font_size: int = Field(default=26, ge=14, le=64)
+    ads_color: str = "#FDE047"
+    ads_bg_color: str = "#000000"
+    ads_bg_opacity: float = Field(default=0.55, ge=0.0, le=1.0)
+
+
 class PipelineConfig(BaseModel):
     workflow_mode: Literal["dub", "recap"] = "dub"
     engine_mode: Literal["free", "gemini"] = "free"
@@ -69,6 +113,7 @@ class PipelineConfig(BaseModel):
     dubbing: DubbingConfig = Field(default_factory=DubbingConfig)
     recap: RecapConfig = Field(default_factory=RecapConfig)
     subtitle_style: SubtitleStyle = Field(default_factory=SubtitleStyle)
+    video_editor: VideoEditorConfig = Field(default_factory=VideoEditorConfig)
 
     def sanitized(self) -> "PipelineConfig":
         data = self.model_dump()
@@ -150,5 +195,6 @@ class PreviewTTSRequest(BaseModel):
 class RenderRequest(BaseModel):
     dubbing: DubbingConfig = Field(default_factory=DubbingConfig)
     subtitle_style: SubtitleStyle = Field(default_factory=SubtitleStyle)
+    video_editor: Optional[VideoEditorConfig] = None
     cues: Optional[list[Cue]] = None
     gemini_api_key: Optional[str] = None

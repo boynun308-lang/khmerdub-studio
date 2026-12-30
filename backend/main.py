@@ -254,6 +254,26 @@ async def api_upload_video(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=f"Failed to process video: {exc}")
 
 
+@app.post("/api/projects/{project_id}/logo")
+async def api_upload_logo(project_id: str, file: UploadFile = File(...)):
+    proj = load_project(project_id)
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found")
+    pdir = project_dir(project_id)
+    suffix = Path(file.filename or "logo.png").suffix.lower()
+    if suffix not in (".png", ".jpg", ".jpeg", ".webp"):
+        suffix = ".png"
+    logo_name = f"logo{suffix}"
+    content = await file.read()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Logo too large (max 5MB)")
+    (pdir / logo_name).write_bytes(content)
+    proj.config.video_editor.logo_filename = logo_name
+    proj.config.video_editor.logo_enabled = True
+    save_project(proj)
+    return {"filename": logo_name, "url": f"/media/{project_id}/{logo_name}"}
+
+
 @app.post("/api/projects/{project_id}/process")
 async def api_process_project(project_id: str, config: PipelineConfig):
     proj = load_project(project_id)

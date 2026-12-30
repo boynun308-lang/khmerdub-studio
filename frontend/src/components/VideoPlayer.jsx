@@ -24,6 +24,7 @@ export default function VideoPlayer({
   project,
   cues,
   subtitleStyle,
+  videoEditor,
   fonts,
   currentTime,
   onTimeUpdate,
@@ -118,6 +119,36 @@ export default function VideoPlayer({
   const showLiveOverlay =
     Boolean(activeCue) && (previewMode === "original" || !subtitleStyle.burn_in);
 
+  // Live Video Editor CSS Preview (only on Original stream so Final isn't double-filtered)
+  const applyLiveEdits = previewMode === "original" && Boolean(videoEditor);
+  const ve = videoEditor || {};
+  const liveFilter = useMemo(() => {
+    if (!applyLiveEdits) return undefined;
+    const b = 1 + (ve.brightness || 0) / 100;
+    const c = (ve.contrast ?? 100) / 100;
+    const s = (ve.saturation ?? 100) / 100;
+    let extra = "";
+    if (ve.preset === "warm") extra = " sepia(0.14)";
+    if (ve.preset === "cool") extra = " hue-rotate(8deg)";
+    return `brightness(${b.toFixed(2)}) contrast(${c.toFixed(2)}) saturate(${s.toFixed(2)})${extra}`;
+  }, [applyLiveEdits, ve.brightness, ve.contrast, ve.saturation, ve.preset]);
+
+  const liveTransform = useMemo(() => {
+    if (!applyLiveEdits) return undefined;
+    const sx = (ve.flip_h ? -1 : 1) * (ve.scale || 1);
+    const sy = ve.scale || 1;
+    return `scale(${sx.toFixed(2)}, ${sy.toFixed(2)})`;
+  }, [applyLiveEdits, ve.flip_h, ve.scale]);
+
+  const liveClipPath = useMemo(() => {
+    if (!applyLiveEdits || !ve.crop_enabled) return undefined;
+    return `inset(${ve.crop_top || 0}% ${ve.crop_right || 0}% ${ve.crop_bottom || 0}% ${ve.crop_left || 0}%)`;
+  }, [applyLiveEdits, ve.crop_enabled, ve.crop_top, ve.crop_right, ve.crop_bottom, ve.crop_left]);
+
+  const logoSrc =
+    ve.logo_preview_url ||
+    (ve.logo_filename && project?.id ? `/media/${project.id}/${ve.logo_filename}` : null);
+
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   return (
@@ -177,8 +208,64 @@ export default function VideoPlayer({
             if (e.currentTarget.duration) setDuration(e.currentTarget.duration);
           }}
           onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
+          style={{
+            filter: liveFilter,
+            transform: liveTransform,
+            clipPath: liveClipPath,
+            transition: "transform 120ms ease, filter 120ms ease",
+          }}
           className="max-h-full max-w-full object-contain cursor-pointer"
         />
+
+        {/* Live Blur / Mask Overlay */}
+        {applyLiveEdits && ve.blur_enabled && (
+          <div
+            className="pointer-events-none absolute rounded-md border border-indigo-400/40"
+            style={{
+              left: `${ve.blur_x ?? 5}%`,
+              top: `${ve.blur_y ?? 80}%`,
+              width: `${ve.blur_w ?? 90}%`,
+              height: `${ve.blur_h ?? 14}%`,
+              backgroundColor: ve.blur_mode === "solid" ? ve.blur_color || "#000000" : "rgba(0,0,0,0.12)",
+              backdropFilter: ve.blur_mode === "blur" ? `blur(${ve.blur_strength || 12}px)` : undefined,
+            }}
+          />
+        )}
+
+        {/* Live Logo Overlay */}
+        {applyLiveEdits && ve.logo_enabled && logoSrc && (
+          <img
+            src={logoSrc}
+            alt="Logo"
+            className="pointer-events-none absolute object-contain"
+            style={{
+              width: `${ve.logo_size || 14}%`,
+              opacity: ve.logo_opacity ?? 0.85,
+              top: (ve.logo_position || "top-right").startsWith("top") ? "12px" : undefined,
+              bottom: (ve.logo_position || "top-right").startsWith("bottom") ? "12px" : undefined,
+              left: (ve.logo_position || "top-right").endsWith("left") ? "12px" : undefined,
+              right: (ve.logo_position || "top-right").endsWith("right") ? "12px" : undefined,
+            }}
+          />
+        )}
+
+        {/* Live Ads Scrolling Ticker Overlay */}
+        {applyLiveEdits && ve.ads_enabled && ve.ads_text?.trim() && (
+          <div
+            className={`pointer-events-none absolute left-0 right-0 overflow-hidden whitespace-nowrap py-1.5 px-3 ${
+              ve.ads_position === "bottom" ? "bottom-0" : "top-0"
+            }`}
+            style={{
+              backgroundColor: ve.ads_bg_color || "#000000",
+              opacity: Math.max(0.15, ve.ads_bg_opacity ?? 0.55),
+              color: ve.ads_color || "#FDE047",
+              fontSize: `${Math.max(12, Math.round((ve.ads_font_size || 26) * 0.65))}px`,
+              fontWeight: 700,
+            }}
+          >
+            <div className="inline-block animate-pulse">{ve.ads_text}</div>
+          </div>
+        )}
 
         {/* Live Interactive Subtitle Preview Overlay */}
         {showLiveOverlay && (

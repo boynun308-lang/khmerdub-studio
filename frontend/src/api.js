@@ -187,6 +187,17 @@ export const api = {
     });
   },
 
+  async uploadLogo(projectId, file) {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${API_BASE}/api/projects/${projectId}/logo`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: form,
+    });
+    return handleJson(res);
+  },
+
   async startProcess(projectId, config) {
     const res = await fetch(`${API_BASE}/api/projects/${projectId}/process`, {
       method: "POST",
