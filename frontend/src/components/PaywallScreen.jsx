@@ -68,7 +68,7 @@ export default function PaywallScreen({ onUnlocked, onOpenAdmin }) {
     setTimeout(() => setCopiedAba(false), 2000);
   };
 
-  const telegramHref = payment?.telegram_url || "https://t.me/your_telegram";
+  const telegramHref = payment?.telegram_url || "https://t.me/MeeYongDee";
 
   return (
     <div className="min-h-screen bg-[#060911] text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
@@ -199,7 +199,7 @@ export default function PaywallScreen({ onUnlocked, onOpenAdmin }) {
                 <div className="w-full bg-slate-900 border border-white/10 rounded-xl p-3 mb-4 text-left">
                   <div className="text-[11px] text-slate-400">ឈ្មោះគណនី ABA</div>
                   <div className="font-bold text-white text-sm">
-                    {payment?.aba_name || "KHMERDUB STUDIO"}
+                    {payment?.aba_name || "SOVANN DANUN"}
                   </div>
                   <div className="flex items-center justify-between mt-1.5">
                     <div>

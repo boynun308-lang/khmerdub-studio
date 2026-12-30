@@ -24,8 +24,8 @@ ENV_REVOKED = {
 }
 
 DEFAULT_PAYMENT_CONFIG: Dict[str, Any] = {
-    "telegram_url": os.environ.get("PAYMENT_TELEGRAM", "https://t.me/your_telegram"),
-    "aba_name": os.environ.get("PAYMENT_ABA_NAME", "KHMERDUB STUDIO"),
+    "telegram_url": os.environ.get("PAYMENT_TELEGRAM", "https://t.me/MeeYongDee"),
+    "aba_name": os.environ.get("PAYMENT_ABA_NAME", "SOVANN DANUN"),
     "aba_number": os.environ.get("PAYMENT_ABA_NUMBER", "000 000 000"),
     "note_km": "ស្កេន ABA KHQR ឬផ្ទេរប្រាក់ រួចផ្ញើវិក្កយបត្រមក Telegram ដើម្បីទទួលបានកូដ VIP ភ្លាមៗ!",
     "plans": [

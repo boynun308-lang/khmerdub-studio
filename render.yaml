@@ -10,8 +10,8 @@ services:
       - key: ADMIN_PASSWORD
         value: khmerdub2026
       - key: PAYMENT_TELEGRAM
-        value: https://t.me/your_telegram
+        value: https://t.me/MeeYongDee
       - key: PAYMENT_ABA_NAME
-        value: KHMERDUB STUDIO
+        value: SOVANN DANUN
       - key: PAYMENT_ABA_NUMBER
         value: "000 000 000"
