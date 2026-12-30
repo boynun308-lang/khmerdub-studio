@@ -9,11 +9,12 @@ import secrets
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from config import WORKSPACE_DIR
+from config import BASE_DIR, WORKSPACE_DIR
 
 LICENSES_FILE = WORKSPACE_DIR / "licenses.json"
 PAYMENT_CONFIG_FILE = WORKSPACE_DIR / "payment_config.json"
 PAYMENT_QR_FILE = WORKSPACE_DIR / "aba_qr.png"
+BUNDLED_QR_FILE = BASE_DIR / "static_assets" / "aba_qr.png"
 
 LICENSE_SECRET = os.environ.get("LICENSE_SECRET", "khmerdub-studio-default-secret-2026")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "khmerdub2026")
@@ -26,7 +27,7 @@ ENV_REVOKED = {
 DEFAULT_PAYMENT_CONFIG: Dict[str, Any] = {
     "telegram_url": os.environ.get("PAYMENT_TELEGRAM", "https://t.me/MeeYongDee"),
     "aba_name": os.environ.get("PAYMENT_ABA_NAME", "SOVANN DANUN"),
-    "aba_number": os.environ.get("PAYMENT_ABA_NUMBER", "000 000 000"),
+    "aba_number": os.environ.get("PAYMENT_ABA_NUMBER", ""),
     "note_km": "ស្កេន ABA KHQR ឬផ្ទេរប្រាក់ រួចផ្ញើវិក្កយបត្រមក Telegram ដើម្បីទទួលបានកូដ VIP ភ្លាមៗ!",
     "plans": [
         {"id": "7D", "name_km": "សាកល្បង VIP (7 ថ្ងៃ)", "name_en": "7-Day Pass", "days": 7, "price": "$2.99", "popular": False},
@@ -62,6 +63,14 @@ def _save_store(store: Dict[str, Any]) -> None:
     )
 
 
+def get_active_qr_path() -> Optional[Path]:
+    if PAYMENT_QR_FILE.exists():
+        return PAYMENT_QR_FILE
+    if BUNDLED_QR_FILE.exists():
+        return BUNDLED_QR_FILE
+    return None
+
+
 def get_payment_config() -> Dict[str, Any]:
     cfg = dict(DEFAULT_PAYMENT_CONFIG)
     if PAYMENT_CONFIG_FILE.exists():
@@ -70,7 +79,7 @@ def get_payment_config() -> Dict[str, Any]:
             cfg.update(saved)
         except Exception:
             pass
-    cfg["has_qr"] = PAYMENT_QR_FILE.exists()
+    cfg["has_qr"] = get_active_qr_path() is not None
     return cfg
 
 

@@ -30,6 +30,7 @@ from models import (
 from services.licensing import (
     PAYMENT_QR_FILE,
     generate_vip_key,
+    get_active_qr_path,
     get_payment_config,
     list_issued_keys,
     revoke_vip_key,
@@ -125,9 +126,10 @@ def api_payment_info():
 
 @app.get("/api/payment-qr")
 def api_payment_qr():
-    if not PAYMENT_QR_FILE.exists():
+    qr_path = get_active_qr_path()
+    if not qr_path:
         raise HTTPException(status_code=404, detail="QR image not uploaded yet")
-    return FileResponse(PAYMENT_QR_FILE)
+    return FileResponse(qr_path)
 
 
 @app.post("/api/admin/login")
