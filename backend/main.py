@@ -4,10 +4,11 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from config import (
     GEMINI_MODELS,
@@ -25,6 +26,16 @@ from models import (
     RenderRequest,
     RetranslateCueRequest,
     UpdateCuesRequest,
+)
+from services.licensing import (
+    PAYMENT_QR_FILE,
+    generate_vip_key,
+    get_payment_config,
+    list_issued_keys,
+    revoke_vip_key,
+    save_payment_config,
+    verify_admin_password,
+    verify_vip_key,
 )
 from services.media import export_subtitles
 from services.pipeline import (
@@ -49,6 +60,132 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+PUBLIC_API_PREFIXES = (
+    "/api/health",
+    "/api/auth/",
+    "/api/payment-info",
+    "/api/payment-qr",
+    "/api/admin/",
+)
+
+
+@app.middleware("http")
+async def vip_paywall_middleware(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS":
+        return await call_next(request)
+    if path.startswith("/api/") and not any(path.startswith(p) for p in PUBLIC_API_PREFIXES):
+        key = (
+            request.headers.get("X-License-Key")
+            or request.query_params.get("license_key")
+            or request.cookies.get("kdub_license")
+        )
+        check = verify_vip_key(key)
+        if not check.get("valid"):
+            return JSONResponse(
+                status_code=402,
+                content={"detail": check.get("reason", "VIP License required")},
+            )
+    return await call_next(request)
+
+
+class ActivateKeyRequest(BaseModel):
+    key: str
+
+
+class AdminGenerateKeyRequest(BaseModel):
+    plan: str = "30D"
+    days: int = 30
+    note: str = ""
+
+
+class AdminRevokeKeyRequest(BaseModel):
+    key: str
+
+
+class AdminLoginRequest(BaseModel):
+    password: str
+
+
+def _require_admin(x_admin_password: str | None) -> None:
+    if not verify_admin_password(x_admin_password):
+        raise HTTPException(status_code=401, detail="លេខសម្ងាត់ Admin មិនត្រឹមត្រូវ")
+
+
+@app.post("/api/auth/verify")
+def api_verify_license(req: ActivateKeyRequest):
+    return verify_vip_key(req.key)
+
+
+@app.get("/api/payment-info")
+def api_payment_info():
+    return get_payment_config()
+
+
+@app.get("/api/payment-qr")
+def api_payment_qr():
+    if not PAYMENT_QR_FILE.exists():
+        raise HTTPException(status_code=404, detail="QR image not uploaded yet")
+    return FileResponse(PAYMENT_QR_FILE)
+
+
+@app.post("/api/admin/login")
+def api_admin_login(req: AdminLoginRequest):
+    if not verify_admin_password(req.password):
+        raise HTTPException(status_code=401, detail="លេខសម្ងាត់ Admin មិនត្រឹមត្រូវ")
+    return {"ok": True}
+
+
+@app.get("/api/admin/keys")
+def api_admin_list_keys(x_admin_password: str | None = Header(default=None)):
+    _require_admin(x_admin_password)
+    return {
+        "keys": list_issued_keys(),
+        "payment": get_payment_config(),
+    }
+
+
+@app.post("/api/admin/keys/generate")
+def api_admin_generate_key(
+    req: AdminGenerateKeyRequest,
+    x_admin_password: str | None = Header(default=None),
+):
+    _require_admin(x_admin_password)
+    return generate_vip_key(plan=req.plan, days=req.days, note=req.note)
+
+
+@app.post("/api/admin/keys/revoke")
+def api_admin_revoke_key(
+    req: AdminRevokeKeyRequest,
+    x_admin_password: str | None = Header(default=None),
+):
+    _require_admin(x_admin_password)
+    return {"revoked": revoke_vip_key(req.key)}
+
+
+@app.post("/api/admin/payment-info")
+async def api_admin_update_payment(
+    request: Request,
+    x_admin_password: str | None = Header(default=None),
+):
+    _require_admin(x_admin_password)
+    data = await request.json()
+    return save_payment_config(data)
+
+
+@app.post("/api/admin/payment-qr")
+async def api_admin_upload_qr(
+    file: UploadFile = File(...),
+    x_admin_password: str | None = Header(default=None),
+):
+    _require_admin(x_admin_password)
+    content = await file.read()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="QR image too large (max 5MB)")
+    PAYMENT_QR_FILE.parent.mkdir(parents=True, exist_ok=True)
+    PAYMENT_QR_FILE.write_bytes(content)
+    return {"ok": True, "has_qr": True}
 
 
 @app.get("/api/health")

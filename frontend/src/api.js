@@ -4,6 +4,25 @@ const API_BASE =
     ? "https://khmerdub-studio.onrender.com"
     : "");
 
+const LICENSE_STORAGE_KEY = "khmerdub_vip_key";
+
+export function getLicenseKey() {
+  return (localStorage.getItem(LICENSE_STORAGE_KEY) || "").trim();
+}
+
+export function setLicenseKey(key) {
+  if (key && key.trim()) {
+    localStorage.setItem(LICENSE_STORAGE_KEY, key.trim().toUpperCase());
+  } else {
+    localStorage.removeItem(LICENSE_STORAGE_KEY);
+  }
+}
+
+function authHeaders(extra = {}) {
+  const key = getLicenseKey();
+  return key ? { ...extra, "X-License-Key": key } : { ...extra };
+}
+
 async function handleJson(res) {
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
@@ -24,23 +43,113 @@ export const api = {
     return handleJson(res);
   },
 
+  async verifyLicense(key) {
+    const res = await fetch(`${API_BASE}/api/auth/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: (key || "").trim() }),
+    });
+    return handleJson(res);
+  },
+
+  async getPaymentInfo() {
+    const res = await fetch(`${API_BASE}/api/payment-info`);
+    return handleJson(res);
+  },
+
+  paymentQrUrl(cacheBust = "") {
+    return `${API_BASE}/api/payment-qr${cacheBust ? `?t=${cacheBust}` : ""}`;
+  },
+
+  async adminLogin(password) {
+    const res = await fetch(`${API_BASE}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    return handleJson(res);
+  },
+
+  async adminGetKeys(password) {
+    const res = await fetch(`${API_BASE}/api/admin/keys`, {
+      headers: { "X-Admin-Password": password },
+    });
+    return handleJson(res);
+  },
+
+  async adminGenerateKey(password, { plan, days, note }) {
+    const res = await fetch(`${API_BASE}/api/admin/keys/generate`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Password": password,
+      },
+      body: JSON.stringify({ plan, days, note }),
+    });
+    return handleJson(res);
+  },
+
+  async adminRevokeKey(password, key) {
+    const res = await fetch(`${API_BASE}/api/admin/keys/revoke`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Password": password,
+      },
+      body: JSON.stringify({ key }),
+    });
+    return handleJson(res);
+  },
+
+  async adminSavePayment(password, payload) {
+    const res = await fetch(`${API_BASE}/api/admin/payment-info`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Admin-Password": password,
+      },
+      body: JSON.stringify(payload),
+    });
+    return handleJson(res);
+  },
+
+  async adminUploadQr(password, file) {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${API_BASE}/api/admin/payment-qr`, {
+      method: "POST",
+      headers: { "X-Admin-Password": password },
+      body: form,
+    });
+    return handleJson(res);
+  },
+
   async getOptions() {
-    const res = await fetch(`${API_BASE}/api/options`);
+    const res = await fetch(`${API_BASE}/api/options`, {
+      headers: authHeaders(),
+    });
     return handleJson(res);
   },
 
   async listProjects() {
-    const res = await fetch(`${API_BASE}/api/projects`);
+    const res = await fetch(`${API_BASE}/api/projects`, {
+      headers: authHeaders(),
+    });
     return handleJson(res);
   },
 
   async getProject(id) {
-    const res = await fetch(`${API_BASE}/api/projects/${id}`);
+    const res = await fetch(`${API_BASE}/api/projects/${id}`, {
+      headers: authHeaders(),
+    });
     return handleJson(res);
   },
 
   async deleteProject(id) {
-    const res = await fetch(`${API_BASE}/api/projects/${id}`, { method: "DELETE" });
+    const res = await fetch(`${API_BASE}/api/projects/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
     return handleJson(res);
   },
 
@@ -48,6 +157,8 @@ export const api = {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${API_BASE}/api/projects/upload`);
+      const key = getLicenseKey();
+      if (key) xhr.setRequestHeader("X-License-Key", key);
       xhr.upload.onprogress = (evt) => {
         if (evt.lengthComputable && onProgress) {
           onProgress(Math.round((evt.loaded / evt.total) * 100));
@@ -79,7 +190,7 @@ export const api = {
   async startProcess(projectId, config) {
     const res = await fetch(`${API_BASE}/api/projects/${projectId}/process`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(config),
     });
     return handleJson(res);
@@ -88,7 +199,7 @@ export const api = {
   async updateCues(projectId, cues) {
     const res = await fetch(`${API_BASE}/api/projects/${projectId}/cues`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ cues }),
     });
     return handleJson(res);
@@ -97,7 +208,7 @@ export const api = {
   async rerenderProject(projectId, payload) {
     const res = await fetch(`${API_BASE}/api/projects/${projectId}/render`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload),
     });
     return handleJson(res);
@@ -106,7 +217,7 @@ export const api = {
   async retranslateCue(payload) {
     const res = await fetch(`${API_BASE}/api/retranslate-cue`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload),
     });
     return handleJson(res);
@@ -115,7 +226,7 @@ export const api = {
   async previewTTS(payload) {
     const res = await fetch(`${API_BASE}/api/tts/preview`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -133,6 +244,8 @@ export const api = {
   },
 
   downloadUrl(projectId, asset) {
-    return `${API_BASE}/api/projects/${projectId}/download/${asset}`;
+    const key = getLicenseKey();
+    const q = key ? `?license_key=${encodeURIComponent(key)}` : "";
+    return `${API_BASE}/api/projects/${projectId}/download/${asset}${q}`;
   },
 };

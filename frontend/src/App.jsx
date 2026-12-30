@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Clock, Film, Trash2, X } from "lucide-react";
-import { api } from "./api";
+import { CheckCircle2, Clock, Crown, Film, Lock, LogOut, Trash2, X } from "lucide-react";
+import { api, getLicenseKey, setLicenseKey } from "./api";
 import { DICT } from "./i18n";
 import Header, { formatDuration } from "./components/Header";
 import UploadStage from "./components/UploadStage";
@@ -10,6 +10,8 @@ import RecapCard from "./components/RecapCard";
 import SettingsPanel from "./components/SettingsPanel";
 import SubtitleEditor from "./components/SubtitleEditor";
 import ExportModal from "./components/ExportModal";
+import PaywallScreen from "./components/PaywallScreen";
+import AdminPanel from "./components/AdminPanel";
 
 const DEFAULT_CONFIG = {
   workflow_mode: "dub",
@@ -98,6 +100,10 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
+  // VIP License Paywall & Admin Panel
+  const [vipState, setVipState] = useState({ checked: false, valid: false, info: null });
+  const [adminOpen, setAdminOpen] = useState(false);
+
   const prevStatusRef = useRef(null);
 
   useEffect(() => {
@@ -123,9 +129,29 @@ export default function App() {
   };
 
   useEffect(() => {
+    const saved = getLicenseKey();
+    if (!saved) {
+      setVipState({ checked: true, valid: false, info: null });
+      return;
+    }
+    api
+      .verifyLicense(saved)
+      .then((res) => {
+        if (res.valid) {
+          setVipState({ checked: true, valid: true, info: res });
+        } else {
+          setLicenseKey("");
+          setVipState({ checked: true, valid: false, info: null });
+        }
+      })
+      .catch(() => setVipState({ checked: true, valid: false, info: null }));
+  }, []);
+
+  useEffect(() => {
+    if (!vipState.valid) return;
     api.getOptions().then(setOptions).catch(() => {});
     refreshProjects();
-  }, []);
+  }, [vipState.valid]);
 
   // Poll active project while processing
   useEffect(() => {
@@ -338,8 +364,62 @@ export default function App() {
         }
       : config;
 
+  if (!vipState.checked) {
+    return (
+      <div className="min-h-screen bg-[#060911] flex items-center justify-center text-amber-300 text-sm">
+        កំពុងផ្ទៀងផ្ទាត់សិទ្ធិ VIP...
+      </div>
+    );
+  }
+
+  if (!vipState.valid) {
+    return (
+      <>
+        <PaywallScreen
+          onUnlocked={(info) => setVipState({ checked: true, valid: true, info })}
+          onOpenAdmin={() => setAdminOpen(true)}
+        />
+        <AdminPanel open={adminOpen} onClose={() => setAdminOpen(false)} />
+      </>
+    );
+  }
+
   return (
     <div className="studio-bg min-h-screen flex flex-col text-slate-100">
+      {/* Floating VIP Status Bar */}
+      <div className="bg-gradient-to-r from-amber-500/15 via-slate-900/90 to-indigo-500/15 border-b border-amber-400/20 px-4 py-1.5 flex items-center justify-between text-xs">
+        <div className="flex items-center gap-2 text-amber-300 font-semibold">
+          <Crown className="w-3.5 h-3.5" />
+          <span>
+            VIP Active{" "}
+            {vipState.info?.is_lifetime
+              ? "• Lifetime"
+              : `• នៅសល់ ${vipState.info?.days_left ?? 0} ថ្ងៃ (${vipState.info?.expiry})`}
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setAdminOpen(true)}
+            className="inline-flex items-center gap-1 text-slate-400 hover:text-amber-300 transition"
+          >
+            <Lock className="w-3 h-3" />
+            <span>Admin</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLicenseKey("");
+              setVipState({ checked: true, valid: false, info: null });
+            }}
+            className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-300 transition"
+          >
+            <LogOut className="w-3 h-3" />
+            <span>ចាកចេញ</span>
+          </button>
+        </div>
+      </div>
+      <AdminPanel open={adminOpen} onClose={() => setAdminOpen(false)} />
       <Header
         t={t}
         lang={lang}
